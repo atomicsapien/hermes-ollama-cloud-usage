@@ -27,6 +27,15 @@ hermes plugins enable ollama-cloud-usage
 
 4. Reload desktop plugins, or restart Hermes Desktop.
 
+## Screenshots
+
+Rendered from the plugin's own components with **demo data** — the numbers, plan and
+model names below are synthetic and do not belong to a real account.
+
+![Ollama Cloud usage page showing allowance, spend history and per-model breakdown](docs/screenshots/usage-page.png)
+
+![Status bar chip and its quick-view popover](docs/screenshots/status-bar.png)
+
 ## Privacy & security disclosures
 
 - **Network calls:** HTTPS requests to `ollama.com` only — `GET /api/balance`,
