@@ -1,8 +1,9 @@
 """Ollama Cloud Usage dashboard plugin — FastAPI backend routes.
 
 Mounted by the Hermes web server at ``/api/plugins/ollama-cloud-usage/`` once
-enabled. All Ollama API calls happen server-side using ``OLLAMA_API_KEY`` from
-the active profile's ``.env`` (fallback to root ``~/.hermes/.env``).
+enabled. All Ollama API calls happen server-side; ``OLLAMA_API_KEY`` is resolved
+through Hermes's credential routes (catalog rule 11) and never reaches the
+renderer.
 
 Routes:
     GET /summary?force=false            Lightweight balance + plan payload for status bar

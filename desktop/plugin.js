@@ -416,7 +416,7 @@ function NotConfiguredCard({ message }) {
       }),
       jsx('p', {
         style: { margin: 0, color: 'var(--ui-text-secondary)', fontSize: '13px', lineHeight: 1.5 },
-        children: message || 'Add OLLAMA_API_KEY to ~/.hermes/.env (or your active profile .env) to display live Ollama Cloud usage.',
+        children: message || 'Set OLLAMA_API_KEY with `hermes plugins config ollama-cloud-usage` to display live Ollama Cloud usage.',
       }),
     ],
   });
@@ -832,7 +832,7 @@ function StatusbarChip({ ctx, cacheRoot }) {
                   jsx('div', { style: { fontWeight: 600 }, children: 'Ollama Cloud not configured' }),
                   jsx('div', {
                     style: { color: 'var(--ui-text-secondary)', fontSize: '11.5px' },
-                    children: data?.error?.message || 'Set OLLAMA_API_KEY in ~/.hermes/.env.',
+                    children: data?.error?.message || 'Set OLLAMA_API_KEY with `hermes plugins config ollama-cloud-usage`.',
                   }),
                 ],
               })

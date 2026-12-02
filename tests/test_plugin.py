@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -108,8 +109,15 @@ def test_normalize_usage_sorts_models_and_computes_cache_hit():
     assert out["buckets"][0]["timestamp"] == "2026-11-23T07:00:00Z"
 
 
-def test_fetch_overview_uses_cache_and_never_leaks_key(tmp_path):
-    (tmp_path / ".env").write_text("OLLAMA_API_KEY=test-only-fake-key\n", encoding="utf-8")
+def _block_hermes_secret_routes(monkeypatch):
+    """Force the client onto its own os.environ fallback so tests never read a real .env."""
+    for name in ("agent", "agent.secret_scope", "hermes_cli", "hermes_cli.config"):
+        monkeypatch.setitem(sys.modules, name, None)
+
+
+def test_fetch_overview_uses_cache_and_never_leaks_key(tmp_path, monkeypatch):
+    _block_hermes_secret_routes(monkeypatch)
+    monkeypatch.setenv("OLLAMA_API_KEY", "test-only-fake-key")
     calls = []
 
     def fake_http(method: str, path: str, api_key: str):
@@ -137,6 +145,7 @@ def test_fetch_overview_uses_cache_and_never_leaks_key(tmp_path):
 
 
 def test_unconfigured_key_returns_clean_payload(tmp_path, monkeypatch):
+    _block_hermes_secret_routes(monkeypatch)
     monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     out = client_mod.fetch_summary(hermes_home=tmp_path)
@@ -151,7 +160,7 @@ def test_fastapi_routes():
 
     fake_overview = {
         "configured": True,
-        "key_source": "profile .env",
+        "key_source": "hermes secret scope",
         "cached": False,
         "fetched_at": "2026-11-23T08:00:00+00:00",
         "balance": client_mod.normalize_balance(SAMPLE_BALANCE, SAMPLE_ME),

@@ -1,8 +1,8 @@
 """Ollama Cloud API client + TTL cache for the ollama-cloud-usage plugin.
 
-Reads ``OLLAMA_API_KEY`` from the active profile's environment / ``.env`` file
-(falling back to the root ``~/.hermes/.env``), calls Ollama's official Cloud API
-endpoints:
+Resolves ``OLLAMA_API_KEY`` through Hermes's credential routes only (catalog
+rule 11 — never reads ``.env`` / ``auth.json`` itself), then calls Ollama's
+official Cloud API endpoints:
 
 - ``GET https://ollama.com/api/balance``
 - ``GET https://ollama.com/api/usage?range={24h|7d|30d}&group_by=model``
@@ -10,7 +10,8 @@ endpoints:
 
 Never returns or logs the API key. Caches responses in memory and on disk under
 ``<HERMES_HOME>/cache/ollama-cloud-usage/`` to stay comfortably under Ollama's
-10 req/min rate limit.
+10 req/min rate limit. The cache filename uses a SHA-256 prefix of the key as a
+namespace only; no credential is written to disk.
 """
 
 from __future__ import annotations
@@ -56,31 +57,47 @@ class OllamaCloudError(Exception):
         self.retry_after = retry_after
 
 
-def _parse_dotenv_key(path: Path, key_name: str) -> Optional[str]:
-    if not path.is_file():
-        return None
+def resolve_api_key() -> tuple[Optional[str], str]:
+    """Resolve ``OLLAMA_API_KEY`` through Hermes's credential routes only.
+
+    Catalog rule 11: a plugin never reads ``.env``, ``auth.json`` or another
+    credential store directly. Order:
+
+    1. ``agent.secret_scope.get_secret`` — profile-scoped; what the plugin host
+       binds for the profile it is serving (public plugin API).
+    2. ``hermes_cli.config.get_env_value`` — Hermes's own env layer, for
+       standalone dev/test runs outside the plugin host (public plugin API).
+    3. ``os.environ`` — a caller that injected the value into the process.
+
+    Returns ``(value, source_label)``; the key is never logged or returned to
+    the renderer.
+    """
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith("export "):
-            line = line[7:].strip()
-        if "=" not in line:
-            continue
-        k, v = line.split("=", 1)
-        if k.strip() != key_name:
-            continue
-        v = v.strip()
-        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
-            v = v[1:-1]
-        v = v.strip()
-        if v:
-            return v
-    return None
+        from agent.secret_scope import get_secret
+    except Exception:  # not running inside Hermes (standalone dev script)
+        get_secret = None
+    if get_secret is not None:
+        try:
+            val = get_secret("OLLAMA_API_KEY")
+        except Exception:
+            val = None  # UnscopedSecretError etc. must never borrow the ambient env
+        if val and str(val).strip():
+            return str(val).strip(), "hermes secret scope"
+
+    try:
+        from hermes_cli.config import get_env_value
+    except Exception:
+        get_env_value = None
+    if get_env_value is not None:
+        try:
+            val = get_env_value("OLLAMA_API_KEY")
+        except Exception:
+            val = None
+        if val and str(val).strip():
+            return str(val).strip(), "hermes config env"
+
+    env_val = (os.environ.get("OLLAMA_API_KEY") or "").strip()
+    return (env_val, "environment") if env_val else (None, "missing")
 
 
 def _hermes_home() -> Path:
@@ -91,33 +108,6 @@ def _hermes_home() -> Path:
     except Exception:
         env_home = os.environ.get("HERMES_HOME")
         return Path(env_home) if env_home else Path.home() / ".hermes"
-
-
-def resolve_api_key(hermes_home: Optional[Path] = None) -> tuple[Optional[str], str]:
-    """Resolve OLLAMA_API_KEY and return ``(key, source_label)``.
-
-    Checks in order:
-    1. Active profile's ``<HERMES_HOME>/.env``
-    2. Process environment ``OLLAMA_API_KEY``
-    3. Default root ``~/.hermes/.env`` (when running under a secondary profile)
-    """
-    home = hermes_home or _hermes_home()
-    profile_env = home / ".env"
-    val = _parse_dotenv_key(profile_env, "OLLAMA_API_KEY")
-    if val:
-        return val, "profile .env"
-
-    env_val = (os.environ.get("OLLAMA_API_KEY") or "").strip()
-    if env_val:
-        return env_val, "environment"
-
-    root_env = Path.home() / ".hermes" / ".env"
-    if root_env.resolve() != profile_env.resolve():
-        val = _parse_dotenv_key(root_env, "OLLAMA_API_KEY")
-        if val:
-            return val, "root ~/.hermes/.env"
-
-    return None, "missing"
 
 
 def _key_fingerprint(api_key: str) -> str:
@@ -178,7 +168,7 @@ def default_http_json(method: str, path: str, api_key: str) -> dict[str, Any]:
         if exc.code == 401:
             raise OllamaCloudError(
                 "unauthorized",
-                "Ollama Cloud rejected OLLAMA_API_KEY (401 Unauthorized). Check your key in Settings -> Providers or ~/.hermes/.env.",
+                "Ollama Cloud rejected OLLAMA_API_KEY (401 Unauthorized). Set a valid key with `hermes plugins config ollama-cloud-usage`.",
                 status_code=401,
             ) from exc
         if exc.code == 403:
@@ -432,14 +422,14 @@ def fetch_summary(
     http_json: Callable[[str, str, str], dict[str, Any]] = default_http_json,
 ) -> dict[str, Any]:
     """Fetch balance + plan metadata for the status bar chip and page header."""
-    api_key, key_source = resolve_api_key(hermes_home)
+    api_key, key_source = resolve_api_key()
     if not api_key:
         return {
             "configured": False,
             "key_source": key_source,
             "error": {
                 "code": "not_configured",
-                "message": "OLLAMA_API_KEY is not set in ~/.hermes/.env (or active profile .env).",
+                "message": "OLLAMA_API_KEY is not set for this profile. Set it with `hermes plugins config ollama-cloud-usage`.",
             },
         }
 
@@ -490,7 +480,7 @@ def fetch_overview(
     if not summary.get("configured"):
         return summary
 
-    api_key, _ = resolve_api_key(hermes_home)
+    api_key, _ = resolve_api_key()
     assert api_key is not None
     fp = _key_fingerprint(api_key)
     cdir = _cache_dir(hermes_home)

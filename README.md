@@ -9,13 +9,16 @@ A Hermes Desktop plugin that displays live Ollama Cloud usage:
 ## Requirements
 
 - Hermes Agent with Hermes Desktop
-- An Ollama Cloud API key in `OLLAMA_API_KEY`
+- An Ollama Cloud API key, declared as `requires_env: [OLLAMA_API_KEY]`
 - Python packages needed by the backend routes: `fastapi` and its runtime dependencies
 
 ## Install
 
 1. Install this directory as a Hermes plugin.
-2. Set `OLLAMA_API_KEY` in your Hermes profile `.env` or `~/.hermes/.env`.
+2. Set `OLLAMA_API_KEY` when prompted, or later with:
+   ```bash
+   hermes plugins config ollama-cloud-usage
+   ```
 3. Enable the plugin:
 
 ```bash
@@ -24,7 +27,25 @@ hermes plugins enable ollama-cloud-usage
 
 4. Reload desktop plugins, or restart Hermes Desktop.
 
-The backend reads the API key server-side and never exposes it to the renderer.
+## Privacy & security disclosures
+
+- **Network calls:** HTTPS requests to `ollama.com` only — `GET /api/balance`,
+  `GET /api/usage?range=24h|7d|30d&group_by=model`, and `POST /api/me` (optional,
+  plan label only). No other hosts are contacted. No telemetry, no analytics.
+- **Credentials:** `OLLAMA_API_KEY` is resolved only through Hermes's credential
+  routes — `agent.secret_scope.get_secret` (profile-scoped) and, for standalone
+  dev runs, `hermes_cli.config.get_env_value`. The plugin never reads `.env`,
+  `auth.json`, or any other credential store itself, and never logs or returns
+  the key to the Desktop renderer.
+- **Data written:** a small response cache under
+  `$HERMES_HOME/cache/ollama-cloud-usage/` (balance/usage payloads only; no
+  credentials). Cache filenames use a SHA-256 prefix of the key as a namespace,
+  which is not reversible to the key.
+- **Shell commands:** `scripts/health_check.py` is a developer/CI helper and is
+  never run at install time. When run manually it executes `node --check`,
+  `hermes plugins validate`, `python -m unittest`, and `uv run ... pytest`.
+- **No self-updating code**, no background processes, no bundled binaries or
+  compiled bytecode — everything at the pinned commit is readable source.
 
 ## Development
 

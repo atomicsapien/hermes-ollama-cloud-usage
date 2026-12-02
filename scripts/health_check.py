@@ -166,7 +166,14 @@ def main() -> int:
     check_normalization()
     run_command(
         "regression_tests",
-        [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_cron_regressions.py", "-v"],
+        [
+            sys.executable,
+            "-m",
+            "unittest",
+            "tests.test_cron_regressions",
+            "tests.test_secret_routing",
+            "-v",
+        ],
     )
     run_command("javascript_syntax", ["node", "--check", str(ROOT / "desktop" / "plugin.js")])
     run_command("hermes_plugin_validation", ["hermes", "plugins", "validate", str(ROOT)])
