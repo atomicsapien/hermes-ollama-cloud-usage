@@ -8,22 +8,29 @@ A Hermes Desktop plugin that displays live Ollama Cloud usage:
 
 ## Requirements
 
-- Hermes Agent with Hermes Desktop
+- Hermes Agent v0.21.6 or later with Hermes Desktop
 - An Ollama Cloud API key, declared as `requires_env: [OLLAMA_API_KEY]`
 - Python packages needed by the backend routes: `fastapi` and its runtime dependencies
 
 ## Install
 
-1. Install this directory as a Hermes plugin.
+Accepted into the [Hermes plugin catalog](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/ollama-cloud-usage.yaml).
+
+1. Install from the catalog:
+   ```bash
+   hermes plugins install ollama-cloud-usage
+   ```
+
+   If the plugin is not found, retry after the live catalog has refreshed.
+
 2. Set `OLLAMA_API_KEY` when prompted, or later with:
    ```bash
    hermes plugins config ollama-cloud-usage
    ```
-3. Enable the plugin:
-
-```bash
-hermes plugins enable ollama-cloud-usage
-```
+3. Enable the plugin if not already enabled during installation:
+   ```bash
+   hermes plugins enable ollama-cloud-usage
+   ```
 
 4. Reload desktop plugins, or restart Hermes Desktop.
 
